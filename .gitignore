@@ -10,5 +10,8 @@ wheels/
 .venv
 
 # Custom
+.data/
 *_data/
 *.epub
+!alice.epub
+

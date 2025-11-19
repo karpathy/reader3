@@ -11,7 +11,6 @@
         /* Sidebar */
         #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
         .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
-        .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
 
         /* TOC Tree */
         ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
@@ -38,11 +37,16 @@
 
     </style>
 </head>
-<body>
+<body data-book-id="{{ book_id }}" data-book-title="{{ book.metadata.title }}" data-book-author="{{ book.metadata.authors|join(', ') }}" data-book-summary="{{ book_summary|replace('"', '&quot;') }}">
 
     <!-- SIDEBAR -->
     <div id="sidebar">
-        <a href="/" class="nav-home">← Back to Library</a>
+        {% if claude_code_enabled %}
+        <div style="display: inline-flex; align-items: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 6px 10px; border-radius: 16px; font-size: 0.75em; font-weight: 500; margin-bottom: 15px;">
+            <span style="display: inline-block; width: 6px; height: 6px; background: #4ade80; border-radius: 50%; margin-right: 5px;"></span>
+            Claude Code
+        </div>
+        {% endif %}
         <div class="nav-header">{{ book.metadata.title }}</div>
 
         <!-- Recursive Macro for TOC -->
@@ -97,9 +101,19 @@
     <!-- MAIN CONTENT -->
     <div id="main">
         <div class="content-container">
-            <div class="book-content">
+            {% if ai_prephrase %}
+            <div style="color: #888; font-size: 0.95em; line-height: 1.6; margin-bottom: 30px; font-style: italic; padding: 15px 0; border-bottom: 1px solid #eee;">
+                {{ ai_prephrase }}
+            </div>
+            {% endif %}
+            <div class="book-content" id="content">
                 {{ current_chapter.content | safe }}
             </div>
+            {% if ai_conclusion %}
+            <div style="color: #888; font-size: 0.95em; line-height: 1.6; margin-top: 40px; padding: 15px 0; border-top: 1px solid #eee; font-style: italic;">
+                {{ ai_conclusion }}
+            </div>
+            {% endif %}
 
             <div class="chapter-nav">
                 {% if prev_idx is not none %}
@@ -147,6 +161,54 @@
                 window.location.href = url;
             } else {
                 console.log("Could not find index for", filename);
+            }
+        }
+
+        // Get book context for Claude Code
+        window.getBookContext = function() {
+            return {
+                bookId: document.body.dataset.bookId,
+                title: document.body.dataset.bookTitle,
+                author: document.body.dataset.bookAuthor,
+                summary: document.body.dataset.bookSummary
+            };
+        };
+
+        // Inject intriguing teasers before paragraph groups
+        const paragraphSummaries = {{ paragraph_summaries | tojson }};
+        if (Object.keys(paragraphSummaries).length > 0) {
+            const contentDiv = document.getElementById('content');
+            const paragraphs = contentDiv.querySelectorAll('p');
+            let groupIndex = 0;
+            let currentGroupSize = 0;
+            let firstParaOfGroup = true;
+
+            for (let i = 0; i < paragraphs.length; i++) {
+                const para = paragraphs[i];
+                const text = para.textContent || '';
+                currentGroupSize += text.length;
+
+                // Insert teaser before first paragraph of group
+                if (firstParaOfGroup && groupIndex in paragraphSummaries) {
+                    const teaserDiv = document.createElement('div');
+                    teaserDiv.style.color = '#999';
+                    teaserDiv.style.fontSize = '0.95em';
+                    teaserDiv.style.fontStyle = 'italic';
+                    teaserDiv.style.fontWeight = '500';
+                    teaserDiv.style.margin = '20px 0 10px 0';
+                    teaserDiv.style.paddingLeft = '15px';
+                    teaserDiv.style.borderLeft = '3px solid #d63384';
+                    teaserDiv.textContent = '✦ ' + paragraphSummaries[groupIndex];
+                    para.parentNode.insertBefore(teaserDiv, para);
+                    firstParaOfGroup = false;
+                }
+
+                // Check if this is the last paragraph of a group
+                if ((currentGroupSize > 500 && i > 0) || i === paragraphs.length - 1) {
+                    groupIndex++;
+                    currentGroupSize = 0;
+                    firstParaOfGroup = true;
+                }
             }
         }
     </script>
