@@ -3,39 +3,169 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Library</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 40px; }
-        .container { max-width: 800px; margin: 0 auto; }
-        h1 { color: #333; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
-        .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-top: 30px; }
-        .book-card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: transform 0.2s; }
-        .book-title { font-size: 1.2em; font-weight: bold; color: #2c3e50; margin-bottom: 10px; }
-        .book-meta { color: #666; font-size: 0.9em; margin-bottom: 15px; }
-        .btn { display: inline-block; background: #3498db; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-size: 0.9em; }
-        .btn:hover { background: #2980b9; }
-    </style>
+    <title>reader3 — Library</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+    <link rel="stylesheet" href="/static/reader.css">
+    <script src="/static/theme.js"></script>
 </head>
-<body>
-    <div class="container">
-        <h1>Library</h1>
+<body class="library-body">
+
+    <div class="library-container">
+        <header class="library-header">
+            <div class="library-brand">
+                <h1>Library</h1>
+                <span class="brand-tag">reader3</span>
+            </div>
+            <div class="library-subtitle">
+                {% if books %}
+                    {{ books | length }} item{% if books | length != 1 %}s{% endif %} ready to read
+                {% else %}
+                    A calm reader for papers and books, built for thinking with LLMs.
+                {% endif %}
+            </div>
+        </header>
+
+        <div class="library-tools">
+            {% if books %}
+                <div class="library-search">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                    <input id="library-filter" type="text"
+                           placeholder="Filter by title or author..."
+                           aria-label="Filter library"
+                           autocomplete="off">
+                </div>
+            {% endif %}
+            <button type="button" id="add-btn" class="btn btn-add">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2.2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14"></path><path d="M5 12h14"></path>
+                </svg>
+                Add document
+            </button>
+            <input type="file" id="file-input" accept=".pdf,.epub,application/pdf,application/epub+zip"
+                   multiple hidden>
+        </div>
 
         {% if not books %}
-            <p>No processed books found. Run <code>reader3.py</code> on an epub first.</p>
+            <div class="empty">
+                <h2>Your library is empty</h2>
+                <p>Use <b>Add document</b> above (or drag a file anywhere on this page) to import a PDF or EPUB. For arXiv papers and web articles, use the CLI. Each item is split into sections you can read and copy as Markdown for an LLM.</p>
+                <div class="cmd-list">
+                    <div class="cmd">
+                        <span class="cmd-label">arXiv</span>
+                        <span>python import.py arxiv:1706.03762</span>
+                    </div>
+                    <div class="cmd">
+                        <span class="cmd-label">URL</span>
+                        <span>python import.py https://example.com/article</span>
+                    </div>
+                    <div class="cmd">
+                        <span class="cmd-label">PDF</span>
+                        <span>python import.py path/to/paper.pdf</span>
+                    </div>
+                    <div class="cmd">
+                        <span class="cmd-label">EPUB</span>
+                        <span>python import.py path/to/book.epub</span>
+                    </div>
+                </div>
+            </div>
         {% endif %}
 
-        <div class="book-grid">
+        <div class="book-grid" id="book-grid">
             {% for book in books %}
-            <div class="book-card">
-                <div class="book-title">{{ book.title }}</div>
-                <div class="book-meta">
-                    {{ book.author }}<br>
-                    {{ book.chapters }} sections
+            <article class="book-card"
+                     data-book-id="{{ book.id }}"
+                     data-title="{{ book.title }}"
+                     data-search="{{ (book.title ~ ' ' ~ (book.author or '')) | lower }}">
+                <div class="book-card-head">
+                    <h2 class="book-title">{{ book.title }}</h2>
+                    <button type="button" class="book-delete" data-delete-for="{{ book.id }}"
+                            title="Remove from library"
+                            aria-label="Remove {{ book.title }} from library">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18"></path>
+                            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                        </svg>
+                    </button>
                 </div>
-                <a href="/read/{{ book.id }}/0" class="btn">Read Book</a>
-            </div>
+                {% if book.author %}
+                    <div class="book-author">{{ book.author }}</div>
+                {% endif %}
+
+                {% if book.abstract %}
+                    <p class="book-snippet">{{ book.abstract }}</p>
+                {% endif %}
+
+                <div class="book-tags">
+                    {% if book.arxiv_id %}
+                        <span class="book-tag is-arxiv">
+                            <a href="https://arxiv.org/abs/{{ book.arxiv_id }}" target="_blank" rel="noopener">
+                                arXiv:{{ book.arxiv_id }}
+                            </a>
+                        </span>
+                    {% endif %}
+                    <span class="book-tag">{{ book.sections }} section{% if book.sections != 1 %}s{% endif %}</span>
+                    {% if book.added %}
+                        <span class="book-tag">Added {{ book.added }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="book-meta-row" data-last-opened-for="{{ book.id }}"></div>
+
+                <div class="btn-row">
+                    {% if book.first_section_id %}
+                        <a href="/read/{{ book.id }}/{{ book.first_section_id }}" class="btn">Read</a>
+                    {% else %}
+                        <span class="btn disabled">Empty</span>
+                    {% endif %}
+                    <a href="#" class="btn secondary"
+                       data-continue-for="{{ book.id }}"
+                       hidden>Continue</a>
+                </div>
+            </article>
             {% endfor %}
         </div>
+
+        <div id="no-results" class="no-results" hidden>
+            No books match your filter.
+        </div>
     </div>
+
+    <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
+        <div class="drop-card">
+            <div class="drop-icon" aria-hidden="true">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.6"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
+                    <polyline points="14 3 14 9 20 9"></polyline>
+                    <line x1="12" y1="13" x2="12" y2="19"></line>
+                    <polyline points="9 16 12 13 15 16"></polyline>
+                </svg>
+            </div>
+            <div class="drop-title">Drop to import</div>
+            <div class="drop-sub">PDF or EPUB — release to add it to your library</div>
+        </div>
+    </div>
+
+    <div id="upload-status" class="upload-status" hidden>
+        <div class="upload-bar"><div class="upload-bar-fill"></div></div>
+        <div class="upload-msg">Uploading…</div>
+    </div>
+
+    <script src="/static/library.js"></script>
 </body>
 </html>

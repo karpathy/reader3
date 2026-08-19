@@ -3,86 +3,57 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ book.metadata.title }}</title>
-    <style>
-        /* Layout */
-        body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: #fff; }
+    <title>{{ section.title }} — {{ book.metadata.title }}</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 
-        /* Sidebar */
-        #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
-        .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
-        .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 
-        /* TOC Tree */
-        ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
-        ul.toc-list ul { padding-left: 20px; } /* Indent children */
-        li.toc-item { margin-bottom: 8px; }
-        a.toc-link { text-decoration: none; color: #495057; font-size: 0.95em; display: block; padding: 4px 0; line-height: 1.4; }
-        a.toc-link:hover { color: #000; text-decoration: underline; }
-        a.toc-link.active { color: #d63384; font-weight: bold; }
+    <link rel="stylesheet" href="/static/reader.css">
+    <script src="/static/theme.js"></script>
 
-        /* Main Content */
-        #main { flex-grow: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; }
-        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: 1.8; font-size: 1.15em; color: #212529; }
-
-        /* Content Styling (Basic normalization for the book HTML) */
-        .book-content img { max-width: 100%; height: auto; display: block; margin: 20px auto; }
-        .book-content h1, .book-content h2, .book-content h3 { font-family: -apple-system, sans-serif; margin-top: 1.5em; color: #333; }
-        .book-content p { margin-bottom: 1.5em; text-align: justify; }
-
-        /* Navigation Footer */
-        .chapter-nav { display: flex; justify-content: space-between; margin-top: 60px; padding-top: 20px; border-top: 1px solid #eee; font-family: -apple-system, sans-serif; }
-        .nav-btn { text-decoration: none; color: #3498db; font-weight: bold; padding: 10px 20px; border: 1px solid #3498db; border-radius: 4px; transition: all 0.2s; }
-        .nav-btn:hover { background: #3498db; color: white; }
-        .nav-btn.disabled { opacity: 0.5; pointer-events: none; border-color: #ccc; color: #ccc; }
-
-    </style>
+    <!-- KaTeX, vendored into static/ so math still renders offline. -->
+    <link rel="stylesheet" href="/static/katex/katex.min.css">
+    <script defer src="/static/katex/katex.min.js"></script>
+    <script defer src="/static/katex/contrib/auto-render.min.js"></script>
 </head>
-<body>
+<body class="reader-body">
 
     <!-- SIDEBAR -->
     <div id="sidebar">
-        <a href="/" class="nav-home">← Back to Library</a>
-        <div class="nav-header">{{ book.metadata.title }}</div>
+        <a href="/" class="nav-home">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 19-7-7 7-7"></path>
+                <path d="M19 12H5"></path>
+            </svg>
+            Library
+        </a>
+        <div class="book-title-h">{{ book.metadata.title }}</div>
+        <div class="book-meta-h">
+            {% if book.metadata.authors %}
+                {{ book.metadata.authors | join(', ') }}<br>
+            {% endif %}
+            {% if book.metadata.arxiv_id %}
+                <a href="https://arxiv.org/abs/{{ book.metadata.arxiv_id }}" target="_blank" rel="noopener">
+                    arXiv:{{ book.metadata.arxiv_id }}
+                </a>
+            {% endif %}
+        </div>
 
-        <!-- Recursive Macro for TOC -->
         {% macro render_toc(items) %}
             <ul class="toc-list">
             {% for item in items %}
                 <li class="toc-item">
-                    <!--
-                        Matching Logic:
-                        If the TOC item filename matches the current chapter filename, mark active.
-                        Ideally we match spine indices, but Reader 3 TOC maps to filenames.
-                        We use a simple hash matching logic here.
-                    -->
-                    {% set is_active = current_chapter.href == item.file_href %}
-
-                    <!--
-                       We need to find which linear chapter index (0, 1, 2) corresponds
-                       to this TOC entry file.
-                       Since that's hard to calculate in Jinja, we just link to the
-                       file anchor. BUT, to make our linear navigation work, we
-                       rely on the fact that the user is currently reading 'chapter_index'.
-
-                       Ideally, clicking a TOC link should find the 'index' of that file.
-                       For simplicity in this version: We link to the 'href' (filename)
-                       and let JavaScript or Backend handle it?
-
-                       Actually, let's just link to the file. The browser interprets #anchors.
-                       However, our router uses /read/book/INDEX.
-
-                       SIMPLE FIX: We won't link the TOC to the route index in this simple version
-                       unless we build a map. We will visually show structure,
-                       but rely on "Previous/Next" for linear reading.
-
-                       BETTER FIX: Use JavaScript to match filenames.
-                    -->
-                    <a href="#" onclick="findAndGo('{{ item.file_href }}')"
-                       class="toc-link {% if is_active %}active{% endif %}">
+                    <a href="/read/{{ book_id }}/{{ item.section_id }}"
+                       data-section-id="{{ item.section_id }}"
+                       data-level="{{ item.level }}"
+                       class="toc-link {% if item.section_id == section.id %}active{% endif %}">
                         {{ item.title }}
                     </a>
-
                     {% if item.children %}
                         {{ render_toc(item.children) }}
                     {% endif %}
@@ -91,29 +62,62 @@
             </ul>
         {% endmacro %}
 
-        {{ render_toc(book.toc) }}
+        <!-- On mobile this collapses into a disclosure so the TOC doesn't sit
+             on top of every section; on desktop the CSS keeps it always open. -->
+        <details id="toc-disclosure" class="toc-disclosure">
+            <summary class="toc-summary">
+                <span class="toc-summary-label">Contents</span>
+                <span class="toc-summary-current">{{ section.title }}</span>
+                <svg class="toc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2.2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"></path>
+                </svg>
+            </summary>
+            <div class="toc-scroll">
+                {{ render_toc(book.toc) }}
+            </div>
+        </details>
     </div>
 
     <!-- MAIN CONTENT -->
     <div id="main">
+        <div class="reading-progress" aria-hidden="true">
+            <div class="reading-progress-fill"
+                 style="width: {{ ((section_idx + 1) / section_count * 100) | round(2) }}%;"></div>
+        </div>
         <div class="content-container">
-            <div class="book-content">
-                {{ current_chapter.content | safe }}
+            <div class="section-path">
+                <span>Section {{ section_idx + 1 }} of {{ section_count }}{% if section.level > 1 %} · H{{ section.level }}{% endif %}</span>
+                <span class="spacer"></span>
+                <button class="copy-section-btn" type="button"
+                        title="Copy this section as markdown for an LLM (c)">
+                    &#x1F4CB; Copy for LLM
+                </button>
             </div>
 
-            <div class="chapter-nav">
-                {% if prev_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">← Previous</a>
+            {% if abstract %}
+                <aside class="abstract">
+                    <h2 class="abstract-label">Abstract</h2>
+                    <p>{{ abstract }}</p>
+                </aside>
+            {% endif %}
+
+            <div class="book-content">
+                {{ section.html | safe }}
+            </div>
+
+            <div class="section-nav">
+                {% if prev_id %}
+                    <a href="/read/{{ book_id }}/{{ prev_id }}" class="nav-btn">← Previous</a>
                 {% else %}
                     <span class="nav-btn disabled">← Previous</span>
                 {% endif %}
-
-                <span style="color: #999; padding: 10px;">
-                    Section {{ chapter_index + 1 }} of {{ book.spine|length }}
+                <span class="nav-hint">
+                    press <kbd>?</kbd> for shortcuts
                 </span>
-
-                {% if next_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">Next →</a>
+                {% if next_id %}
+                    <a href="/read/{{ book_id }}/{{ next_id }}" class="nav-btn">Next →</a>
                 {% else %}
                     <span class="nav-btn disabled">Next →</span>
                 {% endif %}
@@ -121,34 +125,50 @@
         </div>
     </div>
 
+    <!-- Section palette (`g`) -->
+    <div id="palette-overlay" class="palette-overlay">
+        <div class="palette" role="dialog" aria-label="Go to section">
+            <input id="palette-input" type="text" placeholder="Filter sections…" autocomplete="off">
+            <div id="palette-results" class="palette-results"></div>
+            <div id="palette-more" class="palette-more" hidden></div>
+        </div>
+    </div>
+
+    <!-- Help modal (`?`) -->
+    <div id="help-modal" class="help-modal">
+        <div class="help-card" role="dialog" aria-label="Keyboard shortcuts">
+            <div class="help-head">
+                <h2>Keyboard shortcuts</h2>
+                <button type="button" class="help-close" aria-label="Close">&times;</button>
+            </div>
+            <table>
+                <tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>next / previous section</td></tr>
+                <tr><td><kbd>c</kbd></td><td>copy current section for LLM</td></tr>
+                <tr><td><kbd>shift</kbd>+<kbd>c</kbd></td><td>copy entire paper for LLM</td></tr>
+                <tr><td><kbd>y</kbd></td><td>copy current selection (with provenance)</td></tr>
+                <tr><td><kbd>g</kbd></td><td>go to section…</td></tr>
+                <tr><td><kbd>?</kbd></td><td>this help</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>close overlay</td></tr>
+            </table>
+        </div>
+    </div>
+
     <script>
-        // Helper to map TOC filenames to Spine Indices
-        // Pass the spine data from python to JS
-        const spineMap = {
-            {% for ch in book.spine %}
-            "{{ ch.href }}": {{ ch.order }},
-            {% endfor %}
-        };
-
-        function findAndGo(filename) {
-            // The TOC usually has specific filenames e.g. "text/part001.html"
-            // Sometimes it has anchors "text/part001.html#header"
-            // We strip the anchor to find the page index
-            const cleanFile = filename.split('#')[0];
-            const anchor = filename.split('#')[1];
-
-            const idx = spineMap[cleanFile];
-
-            if (idx !== undefined) {
-                let url = "/read/{{ book_id }}/" + idx;
-                // If there was an anchor, we could try to scroll to it,
-                // but simple page loads often lose anchor position without extra JS.
-                // Let's just go to the page.
-                window.location.href = url;
-            } else {
-                console.log("Could not find index for", filename);
-            }
-        }
+      // Flatten the section list for palette/keyboard nav.
+      window.__READER3__ = {
+        bookId: {{ book_id | tojson }},
+        currentSectionId: {{ section.id | tojson }},
+        sectionTitle: {{ section.title | tojson }},
+        title: {{ book.metadata.title | tojson }},
+        authors: {{ book.metadata.authors | tojson }},
+        sourceTag: {{ source_tag | tojson }},
+        sections: [
+            {%- for s in book.sections -%}
+                {id: {{ s.id | tojson }}, title: {{ s.title | tojson }}, level: {{ s.level }}}{% if not loop.last %},{% endif %}
+            {%- endfor -%}
+        ]
+      };
     </script>
+    <script src="/static/reader.js"></script>
 </body>
 </html>
