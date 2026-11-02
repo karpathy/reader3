@@ -3,39 +3,283 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Library</title>
+    <title>我的AI电子书阅读器</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>📚</text></svg>">
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 40px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #f4f4f9; margin: 0; padding: 40px; transition: background-color 0.3s, color 0.3s; }
+        
+        /* Dark mode */
+        body.dark-mode { background: #1a1a1a; color: #e0e0e0; }
+        body.dark-mode h1 { color: #e0e0e0; border-bottom-color: #404040; }
+        body.dark-mode .book-card { background: #2d2d2d; color: #e0e0e0; }
+        body.dark-mode .book-card:hover { box-shadow: 0 4px 8px rgba(255,255,255,0.1); }
+        body.dark-mode .book-title { color: #e0e0e0; }
+        body.dark-mode .book-meta { color: #999; }
+        body.dark-mode .btn { background: #64b5f6; color: #1a1a1a; }
+        body.dark-mode .btn:hover { background: #42a5f5; }
+        body.dark-mode .menu-btn { background: #404040; color: #e0e0e0; }
+        body.dark-mode .menu-btn:hover { background: #505050; }
+        body.dark-mode .dropdown-menu { background: #2d2d2d; border-color: #404040; }
+        body.dark-mode .dropdown-item { color: #e0e0e0; border-bottom-color: #404040; }
+        body.dark-mode .dropdown-item:hover { background: #3d3d3d; }
+        body.dark-mode .dropdown-item.danger:hover { background: #5d2020; }
+        body.dark-mode .add-book-card { background: #2d2d2d; border-color: #64b5f6; }
+        body.dark-mode .add-book-card:hover { background: #3d3d3d; }
+        body.dark-mode .add-icon { color: #64b5f6; }
+        body.dark-mode .add-text { color: #999; }
+        body.dark-mode .upload-status { background: #2d2d2d; }
+        body.dark-mode .upload-status.success { background: #1d3d1d; color: #81c784; }
+        body.dark-mode .upload-status.error { background: #3d1d1d; color: #e57373; }
+        body.dark-mode .search-input { background: #2d2d2d; border-color: #404040; color: #e0e0e0; }
+        body.dark-mode .search-input:focus { border-color: #64b5f6; }
+        body.dark-mode .search-icon { color: #666; }
+        body.dark-mode .no-results { color: #666; }
+        body.dark-mode .progress-bar-container { background: #404040; }
+        body.dark-mode .progress-bar-fill { background: #64b5f6; }
+        body.dark-mode .progress-text { color: #64b5f6; }
+        body.dark-mode .book-card.completed { box-shadow: 0 2px 10px rgba(102, 187, 106, 0.18); }
+        body.dark-mode .book-card.completed .progress-bar-fill { background: #66bb6a; }
+        body.dark-mode .book-card.completed .progress-text { color: #81c784; }
+        
+        /* Theme toggle button */
+        .theme-toggle { 
+            position: fixed; 
+            top: 20px; 
+            right: 20px; 
+            background: white; 
+            border: 1px solid #ddd; 
+            font-size: 1.2em; 
+            cursor: pointer; 
+            padding: 8px 12px; 
+            border-radius: 6px; 
+            transition: all 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .theme-toggle:hover { 
+            background: #f8f9fa; 
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        body.dark-mode .theme-toggle { 
+            background: #2d2d2d; 
+            border-color: #404040; 
+        }
+        body.dark-mode .theme-toggle:hover { 
+            background: #3d3d3d; 
+        }
         .container { max-width: 800px; margin: 0 auto; }
         h1 { color: #333; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
         .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-top: 30px; }
-        .book-card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: transform 0.2s; }
+        .book-card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); transition: transform 0.2s; position: relative; display: flex; flex-direction: column; height: 100%; }
+        .book-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.15); }
+        .book-card.completed { box-shadow: 0 2px 10px rgba(76, 175, 80, 0.14); }
+        .book-cover-link { display: block; text-decoration: none; }
+        .book-cover { width: 100%; height: 200px; object-fit: cover; border-radius: 4px; margin-bottom: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 3em; position: relative; overflow: hidden; }
+        .book-card.completed .book-cover { filter: saturate(0.65) brightness(0.62); }
+        .book-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+        .book-card-upper { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+        .book-card-lower { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #eceff3; }
+        .book-info { flex-grow: 1; }
         .book-title { font-size: 1.2em; font-weight: bold; color: #2c3e50; margin-bottom: 10px; }
-        .book-meta { color: #666; font-size: 0.9em; margin-bottom: 15px; }
-        .btn { display: inline-block; background: #3498db; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-size: 0.9em; }
+        .book-meta { color: #666; font-size: 0.9em; }
+        .book-author { display: block; margin-bottom: 8px; }
+        .book-word-count { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #eef6ff; color: #1f5f99; font-size: 0.82em; font-weight: 600; letter-spacing: 0.01em; }
+        .book-folder-suffix { display: block; margin-top: 8px; color: #999; }
+        .progress-summary { display: flex; flex-direction: column; gap: 5px; }
+        .progress-bar-container { width: 100%; height: 4px; background: #e0e0e0; border-radius: 2px; margin: 0; overflow: hidden; }
+        .progress-bar-fill { height: 100%; background: #3498db; transition: width 0.3s; }
+        .progress-text { font-size: 0.8em; color: #3498db; font-weight: 500; }
+        .book-card.completed .progress-bar-fill { background: #43a047; }
+        .book-card.completed .progress-text { color: #2e7d32; }
+        .btn { display: inline-block; background: #3498db; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-size: 0.9em; border: none; cursor: pointer; text-align: center; }
         .btn:hover { background: #2980b9; }
+        .book-actions { display: flex; gap: 8px; align-items: center; margin-top: auto; }
+        .book-actions .btn { flex: 1; }
+        body.dark-mode .book-card-lower { border-top-color: #404040; }
+        
+        /* Dropdown Menu */
+        .menu-btn { background: #e9ecef; color: #333; padding: 8px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 1.2em; line-height: 1; position: relative; }
+        .menu-btn:hover { background: #dee2e6; }
+        .dropdown-menu { position: absolute; bottom: 100%; right: 0; background: white; border: 1px solid #ddd; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); min-width: 150px; display: none; z-index: 100; margin-bottom: 5px; }
+        .dropdown-menu.show { display: block; }
+        .dropdown-item { padding: 10px 15px; cursor: pointer; border-bottom: 1px solid #f0f0f0; font-size: 0.9em; color: #333; }
+        .dropdown-item:last-child { border-bottom: none; }
+        .dropdown-item:hover { background: #f8f9fa; }
+        .dropdown-item.danger { color: #e74c3c; }
+        .dropdown-item.danger:hover { background: #ffebee; }
+        
+        /* Add Book Card */
+        .add-book-card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); border: 2px dashed #3498db; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 200px; cursor: pointer; transition: all 0.2s; }
+        .add-book-card:hover { border-color: #2980b9; background: #f8f9fa; transform: translateY(-2px); }
+        .add-icon { font-size: 4em; color: #3498db; margin-bottom: 10px; }
+        .add-text { color: #666; font-size: 1em; text-align: center; }
+        #file-input { display: none; }
+        
+        /* Upload Progress */
+        .upload-status { margin-top: 20px; padding: 15px; background: #e3f2fd; border-radius: 8px; display: none; }
+        .upload-status.show { display: block; }
+        .upload-status.success { background: #e8f5e9; color: #2e7d32; }
+        .upload-status.error { background: #ffebee; color: #c62828; }
+        .progress-bar { width: 100%; height: 4px; background: #ddd; border-radius: 2px; margin-top: 10px; overflow: hidden; }
+        .progress-fill { height: 100%; background: #3498db; width: 0%; transition: width 0.3s; }
+        
+        /* Search Bar */
+        .search-container { position: relative; margin: 20px 0 30px 0; }
+        .search-input { width: 100%; box-sizing: border-box; padding: 12px 45px 12px 15px; font-size: 1em; border: 2px solid #ddd; border-radius: 8px; transition: border-color 0.2s; }
+        .search-input:focus { outline: none; border-color: #3498db; }
+        .search-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); font-size: 1.2em; color: #999; pointer-events: none; }
+        .book-card.hidden { display: none; }
+        .no-results { text-align: center; padding: 40px; color: #999; font-size: 1.1em; grid-column: 1 / -1; }
+        .library-index { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px 0; }
+        .library-index-link { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 10px; border-radius: 999px; background: white; border: 1px solid #ddd; color: #555; text-decoration: none; font-size: 0.88em; font-weight: 600; cursor: pointer; }
+        .library-index-link:hover { background: #f8f9fa; border-color: #3498db; color: #3498db; }
+        .library-index-link.active { background: #3498db; border-color: #3498db; color: white; }
+        .library-index-link.hidden { display: none; }
+
+        /* AI settings */
+        .settings-panel { margin: 0 0 18px 0; }
+        .settings-panel summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid #ddd; background: white; color: #555; font-size: 0.9em; font-weight: 600; }
+        .settings-panel summary::-webkit-details-marker { display: none; }
+        .settings-panel summary::before { content: '▸'; font-size: 0.85em; transition: transform 0.2s; }
+        .settings-panel[open] summary::before { transform: rotate(90deg); }
+        .ai-settings { margin: 0 0 18px 0; padding: 14px; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+        .settings-panel .ai-settings { margin: 10px 0 0 0; }
+        .ai-settings-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+        .ai-settings-row + .ai-settings-row { margin-top: 10px; }
+        .ai-settings label { font-size: 0.88em; color: #555; }
+        .settings-label { min-width: 92px; }
+        .provider-toggle { display: flex; align-items: center; gap: 8px; }
+        .toggle-switch { position: relative; width: 50px; height: 24px; background: #ddd; border-radius: 12px; cursor: pointer; transition: background 0.3s; }
+        .toggle-switch.active { background: #3498db; }
+        .toggle-switch-slider { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background: white; border-radius: 50%; transition: left 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .toggle-switch.active .toggle-switch-slider { left: 28px; }
+        .toggle-label { min-width: 54px; text-align: center; font-size: 0.78em; color: #666; }
+
+        body.dark-mode .ai-settings { background: #2d2d2d; border-color: #404040; }
+        body.dark-mode .ai-settings label { color: #c0c0c0; }
+        body.dark-mode .book-word-count { background: #1f3347; color: #90caf9; }
+        body.dark-mode .settings-panel summary { background: #2d2d2d; border-color: #404040; color: #d0d0d0; }
+        body.dark-mode .toggle-switch { background: #404040; }
+        body.dark-mode .toggle-switch-slider { background: #2d2d2d; }
+        body.dark-mode .toggle-label { color: #999; }
+        body.dark-mode .library-index-link { background: #2d2d2d; border-color: #404040; color: #d0d0d0; }
+        body.dark-mode .library-index-link:hover { background: #353535; border-color: #64b5f6; color: #90caf9; }
+        body.dark-mode .library-index-link.active { background: #64b5f6; border-color: #64b5f6; color: #1a1a1a; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>Library</h1>
+    <div id="library-app" class="container">
+        <button class="theme-toggle" @click="toggleTheme" title="Toggle theme">
+            <span id="theme-icon">🌙</span>
+        </button>
+        
+        <h1>我的AI电子书阅读器</h1>
 
-        {% if not books %}
-            <p>No processed books found. Run <code>reader3.py</code> on an epub first.</p>
-        {% endif %}
+        <div class="search-container">
+            <input type="text" id="search-input" class="search-input" placeholder="Search books by title or author..." @keyup="filterBooks">
+            <span class="search-icon">🔍</span>
+        </div>
 
-        <div class="book-grid">
-            {% for book in books %}
-            <div class="book-card">
-                <div class="book-title">{{ book.title }}</div>
-                <div class="book-meta">
-                    {{ book.author }}<br>
-                    {{ book.chapters }} sections
-                </div>
-                <a href="/read/{{ book.id }}/0" class="btn">Read Book</a>
-            </div>
+        {% if grouped_books %}
+        <div class="library-index">
+            <button type="button" class="library-index-link active" data-group="all" @click="setTitleGroupFilter('all')">All</button>
+            {% for section in grouped_books %}
+            <button type="button" class="library-index-link" data-group="{{ section.key }}" @click="setTitleGroupFilter('{{ section.key }}')">{{ section.label }}</button>
             {% endfor %}
         </div>
+        {% endif %}
+
+        <details class="settings-panel">
+            <summary>Settings</summary>
+            <div class="ai-settings">
+                <div class="ai-settings-row">
+                    <label class="settings-label">AI Provider:</label>
+                    <div class="provider-toggle" aria-label="AI Provider switch">
+                        <span class="toggle-label">Local AI</span>
+                        <div class="toggle-switch" id="ai-provider-toggle" @click="toggleAIProviderSetting" role="switch" aria-checked="false" tabindex="0" @keydown="handleToggleKey($event, toggleAIProviderSetting)">
+                            <div class="toggle-switch-slider"></div>
+                        </div>
+                        <span class="toggle-label">Cloud AI</span>
+                    </div>
+                </div>
+                <div class="ai-settings-row">
+                    <label class="settings-label">View:</label>
+                    <div class="provider-toggle" aria-label="Book view switch">
+                        <span class="toggle-label">All books</span>
+                        <div class="toggle-switch" id="view-toggle" @click="toggleViewFilter" role="switch" aria-checked="false" tabindex="0" @keydown="handleToggleKey($event, toggleViewFilter)">
+                            <div class="toggle-switch-slider"></div>
+                        </div>
+                        <span class="toggle-label">Unfinished</span>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        <div id="upload-status" class="upload-status">
+            <div id="status-message"></div>
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill"></div>
+            </div>
+        </div>
+
+        <div class="book-grid">
+            <!-- Existing Books -->
+            {% for book in books %}
+            <div class="book-card{% if book.is_completed %} completed{% endif %}" data-book-id="{{ book.id }}" data-completed="{{ 'true' if book.is_completed else 'false' }}" data-group="{{ book.title_group }}">
+                <div class="book-card-upper">
+                    <a href="/read/{{ book.id }}" class="book-cover-link">
+                        <div class="book-cover">
+                            {% if book.cover %}
+                            <img src="/read/{{ book.id }}/images/{{ book.cover }}" alt="{{ book.title }}" onerror="this.onerror=null; this.src='/read/{{ book.id }}/images/cover.jpg'; this.onerror=function(){this.style.display='none';}">
+                            {% else %}
+                            <img src="/read/{{ book.id }}/images/cover.jpg" alt="{{ book.title }}" onerror="this.style.display='none'">
+                            {% endif %}
+                        </div>
+                    </a>
+                    <div class="book-info">
+                        <div class="book-title">{{ book.title }}</div>
+                        <div class="book-meta">
+                            <span class="book-author">{{ book.author }}</span>
+                            {% if book.folder_suffix %}
+                            <small class="book-folder-suffix">{{ book.folder_suffix }}</small>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="book-card-lower">
+                    <span class="book-word-count" title="Estimated from the parsed book text">~{{ book.estimated_word_count_display }} · {{ book.reading_time_display }}</span>
+                    {% if book.progress is not none %}
+                    <div class="progress-summary">
+                        <div class="progress-bar-container">
+                            <div class="progress-bar-fill" data-progress-percent="{{ book.progress_percent }}"></div>
+                        </div>
+                        <div class="progress-text">{% if book.is_completed %}Completed{% else %}{{ book.progress_percent }}% complete{% endif %}</div>
+                    </div>
+                    {% endif %}
+                    <div class="book-actions">
+                        <a href="/read/{{ book.id }}" class="btn">浏览本书</a>
+                        <div style="position: relative;">
+                            <button class="menu-btn" @click="toggleMenu('{{ book.id }}', $event)">⋮</button>
+                            <div id="menu-{{ book.id }}" class="dropdown-menu">
+                                <div class="dropdown-item" @click="toggleCompleted('{{ book.id }}', $event)">{% if book.is_completed %}Mark as Incomplete{% else %}Mark as Completed{% endif %}</div>
+                                <div class="dropdown-item" @click="viewHighlights('{{ book.id }}', $event)">View Highlights</div>
+                                <div class="dropdown-item danger" @click="deleteBook('{{ book.id }}', $event)">Delete Book</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Add Book Card (Last) -->
+            <div class="add-book-card" @click="openFilePicker">
+                <div class="add-icon">+</div>
+                <div class="add-text">Add New Book<br><small>Click to upload EPUB</small></div>
+            </div>
+            <input type="file" id="file-input" accept=".epub" @change="handleFileUpload">
+        </div>
     </div>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+    <script src="/static/js/library-app.js?v={{ asset_version }}"></script>
 </body>
 </html>
+

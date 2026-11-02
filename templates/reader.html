@@ -3,86 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ book.metadata.title }}</title>
-    <style>
-        /* Layout */
-        body { margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; font-family: "Georgia", serif; background: #fff; }
-
-        /* Sidebar */
-        #sidebar { width: 300px; background: #f8f9fa; border-right: 1px solid #e9ecef; overflow-y: auto; padding: 20px; flex-shrink: 0; }
-        .nav-header { font-family: -apple-system, sans-serif; font-weight: bold; color: #495057; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid #dee2e6; }
-        .nav-home { display: block; margin-bottom: 20px; color: #3498db; text-decoration: none; font-family: -apple-system, sans-serif; font-size: 0.9em; }
-
-        /* TOC Tree */
-        ul.toc-list { list-style: none; padding-left: 0; margin: 0; }
-        ul.toc-list ul { padding-left: 20px; } /* Indent children */
-        li.toc-item { margin-bottom: 8px; }
-        a.toc-link { text-decoration: none; color: #495057; font-size: 0.95em; display: block; padding: 4px 0; line-height: 1.4; }
-        a.toc-link:hover { color: #000; text-decoration: underline; }
-        a.toc-link.active { color: #d63384; font-weight: bold; }
-
-        /* Main Content */
-        #main { flex-grow: 1; overflow-y: auto; position: relative; scroll-behavior: smooth; }
-        .content-container { max-width: 700px; margin: 0 auto; padding: 60px 40px; line-height: 1.8; font-size: 1.15em; color: #212529; }
-
-        /* Content Styling (Basic normalization for the book HTML) */
-        .book-content img { max-width: 100%; height: auto; display: block; margin: 20px auto; }
-        .book-content h1, .book-content h2, .book-content h3 { font-family: -apple-system, sans-serif; margin-top: 1.5em; color: #333; }
-        .book-content p { margin-bottom: 1.5em; text-align: justify; }
-
-        /* Navigation Footer */
-        .chapter-nav { display: flex; justify-content: space-between; margin-top: 60px; padding-top: 20px; border-top: 1px solid #eee; font-family: -apple-system, sans-serif; }
-        .nav-btn { text-decoration: none; color: #3498db; font-weight: bold; padding: 10px 20px; border: 1px solid #3498db; border-radius: 4px; transition: all 0.2s; }
-        .nav-btn:hover { background: #3498db; color: white; }
-        .nav-btn.disabled { opacity: 0.5; pointer-events: none; border-color: #ccc; color: #ccc; }
-
-    </style>
+    <title>{{ book.metadata.title }} - My Reader with AI</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>📚</text></svg>">
+    
+    <!-- MathJax for rendering mathematical equations -->
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true,
+                processEnvironments: true
+            },
+            options: {
+                skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre']
+            }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+    <link rel="stylesheet" href="/static/css/reader.css?v={{ asset_version }}">
 </head>
 <body>
+<div id="reader-app">
 
-    <!-- SIDEBAR -->
+    <!-- Left Sidebar - TOC -->
     <div id="sidebar">
-        <a href="/" class="nav-home">← Back to Library</a>
-        <div class="nav-header">{{ book.metadata.title }}</div>
+        <div class="sidebar-sticky-header">
+            <a href="/" class="nav-home">← 返回图书馆</a>
+            <button class="sidebar-toggle-btn" @click="toggleSidebar" title="收起目录" aria-label="收起目录">
+                <svg class="sidebar-icon sidebar-icon-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 18l-6-6 6-6"/>
+                </svg>
+            </button>
+            <div class="nav-header">{{ book.metadata.title }}</div>
+        </div>
 
-        <!-- Recursive Macro for TOC -->
         {% macro render_toc(items) %}
             <ul class="toc-list">
             {% for item in items %}
                 <li class="toc-item">
-                    <!--
-                        Matching Logic:
-                        If the TOC item filename matches the current chapter filename, mark active.
-                        Ideally we match spine indices, but Reader 3 TOC maps to filenames.
-                        We use a simple hash matching logic here.
-                    -->
                     {% set is_active = current_chapter.href == item.file_href %}
-
-                    <!--
-                       We need to find which linear chapter index (0, 1, 2) corresponds
-                       to this TOC entry file.
-                       Since that's hard to calculate in Jinja, we just link to the
-                       file anchor. BUT, to make our linear navigation work, we
-                       rely on the fact that the user is currently reading 'chapter_index'.
-
-                       Ideally, clicking a TOC link should find the 'index' of that file.
-                       For simplicity in this version: We link to the 'href' (filename)
-                       and let JavaScript or Backend handle it?
-
-                       Actually, let's just link to the file. The browser interprets #anchors.
-                       However, our router uses /read/book/INDEX.
-
-                       SIMPLE FIX: We won't link the TOC to the route index in this simple version
-                       unless we build a map. We will visually show structure,
-                       but rely on "Previous/Next" for linear reading.
-
-                       BETTER FIX: Use JavaScript to match filenames.
-                    -->
-                    <a href="#" onclick="findAndGo('{{ item.file_href }}')"
-                       class="toc-link {% if is_active %}active{% endif %}">
+                    <a href="#" @click.prevent="findAndGo('{{ item.file_href }}')"
+                       class="toc-link {% if is_active %}active{% endif %}"
+                       data-file-href="{{ item.file_href }}">
                         {{ item.title }}
                     </a>
-
                     {% if item.children %}
                         {{ render_toc(item.children) }}
                     {% endif %}
@@ -94,61 +60,332 @@
         {{ render_toc(book.toc) }}
     </div>
 
-    <!-- MAIN CONTENT -->
-    <div id="main">
-        <div class="content-container">
-            <div class="book-content">
-                {{ current_chapter.content | safe }}
-            </div>
+    <!-- Sidebar expand handle (shown when sidebar is hidden) -->
+    <button class="sidebar-expand-btn" v-show="!sidebarOpen" @click="toggleSidebar" title="显示目录" aria-label="显示目录">
+        <svg class="sidebar-icon sidebar-icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18l6-6-6-6"/>
+        </svg>
+        <span>目录</span>
+    </button>
 
-            <div class="chapter-nav">
+    <!-- Main Content - Center -->
+    <div id="main">
+        <div id="reader-data"
+             data-book-id="{{ book_id }}"
+             data-chapter-index="{{ chapter_index }}"
+             data-saved-percent="{{ saved_percent }}"
+               data-saved-anchor="{{ saved_anchor }}"
+               data-target-highlight-id="{{ target_highlight_id }}"
+             data-spine-map='{{ spine_map | tojson }}'
+             data-total-chapters="{{ book.spine|length }}"
+             style="display:none;"></div>
+        <div class="content-container">
+            <!-- Top Navigation (Sticky) -->
+            <div class="chapter-nav sticky">
                 {% if prev_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">← Previous</a>
+                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">← 上一章</a>
                 {% else %}
-                    <span class="nav-btn disabled">← Previous</span>
+                    <span class="nav-btn disabled">← 上一章</span>
                 {% endif %}
 
                 <span style="color: #999; padding: 10px;">
-                    Section {{ chapter_index + 1 }} of {{ book.spine|length }}
+                    第 {{ chapter_index + 1 }} / {{ book.spine|length }} 节
                 </span>
 
                 {% if next_idx is not none %}
-                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">Next →</a>
+                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">下一章 →</a>
                 {% else %}
-                    <span class="nav-btn disabled">Next →</span>
+                    <span class="nav-btn disabled">下一章 →</span>
+                {% endif %}
+                
+                <div class="settings-container">
+                    <button class="settings-btn" @click="toggleSettings($event)" title="Reading Settings">⚙️</button>
+                    <div class="settings-dropdown" id="settings-dropdown">
+                        <div class="settings-section">
+                            <div class="settings-switch-row">
+                                <label class="settings-label inline">AI Provider</label>
+                                <div class="provider-toggle">
+                                    <span class="toggle-label">Local</span>
+                                    <div class="toggle-switch" id="provider-toggle" @click="toggleAIProvider">
+                                        <div class="toggle-switch-slider"></div>
+                                    </div>
+                                    <span class="toggle-label">Cloud</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="settings-section">
+                            <div class="settings-switch-row">
+                                <label class="settings-label inline">Theme</label>
+                                <div class="provider-toggle">
+                                    <span class="toggle-label">Light</span>
+                                    <div class="toggle-switch" id="theme-toggle" @click="toggleTheme">
+                                        <div class="toggle-switch-slider"></div>
+                                    </div>
+                                    <span class="toggle-label">Dark</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="settings-section">
+                            <div class="settings-switch-row">
+                                <label class="settings-label inline">Paper Mode</label>
+                                <div class="provider-toggle">
+                                    <span class="toggle-label">Off</span>
+                                    <div class="toggle-switch" id="paper-mode-toggle" @click="togglePaperMode">
+                                        <div class="toggle-switch-slider"></div>
+                                    </div>
+                                    <span class="toggle-label">On</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="settings-section">
+                            <label class="settings-label">Font Family</label>
+                            <div class="settings-options">
+                                <!-- Ordered English -> Chinese, sans -> serif -> mono.
+                                 Each button carries a stable key (data-font) plus the full
+                                 CSS stack (data-font-family); setFont() reads both from here,
+                                 so adding a font only means adding one button. -->
+                            <button class="settings-option active" @click="setFont('georgia', $event)"
+                                    data-font="georgia" data-font-family="Georgia, serif">Georgia</button>
+                            <button class="settings-option" @click="setFont('times', $event)"
+                                    data-font="times" data-font-family="'Times New Roman', serif">Times</button>
+                            <button class="settings-option" @click="setFont('sans', $event)"
+                                    data-font="sans" data-font-family="-apple-system, sans-serif">Sans</button>
+                            <button class="settings-option" @click="setFont('arial', $event)"
+                                    data-font="arial" data-font-family="Arial, sans-serif">Arial</button>
+                            <button class="settings-option" @click="setFont('verdana', $event)"
+                                    data-font="verdana" data-font-family="Verdana, sans-serif">Verdana</button>
+                            <button class="settings-option" @click="setFont('mono', $event)"
+                                    data-font="mono" data-font-family="Consolas, monospace">Mono</button>
+
+                            <button class="settings-option" @click="setFont('heiti', $event)"
+                                    data-font="heiti"
+                                    data-font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">黑体族</button>
+                            <button class="settings-option" @click="setFont('song', $event)"
+                                    data-font="song"
+                                    data-font-family="'Songti SC', SimSun, 'Noto Serif CJK SC', 'Source Han Serif SC', serif">宋体族</button>
+                            <button class="settings-option" @click="setFont('kai', $event)"
+                                    data-font="kai"
+                                    data-font-family="'Kaiti SC', KaiTi, STKaiti, 'AR PL UKai CN', 'Noto Serif CJK SC', serif">楷体</button>
+                            <button class="settings-option" @click="setFont('fangsong', $event)"
+                                    data-font="fangsong"
+                                    data-font-family="FangSong, STFangsong, 'FangSong_GB2312', 'Noto Serif CJK SC', serif">仿宋</button>
+                            </div>
+                        </div>
+                        
+                        <div class="settings-section">
+                            <label class="settings-label">Font Size</label>
+                            <input type="range" class="settings-slider" min="14" max="40" value="18" step="1" @input="setFontSize($event.target.value)">
+                            <div class="settings-value" id="font-size-value">18px</div>
+                        </div>
+                        
+                        <div class="settings-section">
+                            <label class="settings-label">Line Height</label>
+                            <input type="range" class="settings-slider" min="1.4" max="2.2" value="1.8" step="0.1" @input="setLineHeight($event.target.value)">
+                            <div class="settings-value" id="line-height-value">1.8</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="book-content" id="book-content">
+                {{ current_chapter_content | safe }}
+            </div>
+
+            <!-- Bottom Navigation -->
+            <div class="chapter-nav">
+                {% if prev_idx is not none %}
+                    <a href="/read/{{ book_id }}/{{ prev_idx }}" class="nav-btn">← 上一章</a>
+                {% else %}
+                    <span class="nav-btn disabled">← 上一章</span>
+                {% endif %}
+
+                <span style="color: #999; padding: 10px;">
+                    第 {{ chapter_index + 1 }} / {{ book.spine|length }} 节
+                </span>
+
+                {% if next_idx is not none %}
+                    <a href="/read/{{ book_id }}/{{ next_idx }}" class="nav-btn">下一章 →</a>
+                {% else %}
+                    <span class="nav-btn disabled">下一章 →</span>
                 {% endif %}
             </div>
         </div>
     </div>
 
-    <script>
-        // Helper to map TOC filenames to Spine Indices
-        // Pass the spine data from python to JS
-        const spineMap = {
-            {% for ch in book.spine %}
-            "{{ ch.href }}": {{ ch.order }},
-            {% endfor %}
-        };
+    <!-- Right Panel - AI Analysis -->
+    <div id="ai-panel" v-show="panelOpen" style="display: none;">
+        <div class="panel-header">
+            <span class="panel-close" :class="{ 'panel-close-thinking': aiThinking }" @click="requestClosePanel" title="关闭面板">&times;</span>
+            <h3 class="panel-title">[[ panelTitle ]]</h3>
+            <span class="panel-thinking" v-show="aiThinking">⏳ 思考中…</span>
+        </div>
+        
+        <div class="panel-content">
+            <div class="selected-text-box">
+                <div class="selected-text-label">选中的文本</div>
+                <div class="selected-text-content">[[ panelSelectedText ]]</div>
+            </div>
+            
+            <div class="analysis-box" v-show="panelMode === 'analysis'">
+                <div class="analysis-type">[[ panelAnalysisTypeLabel ]]</div>
+                <div class="analysis-content markdown-content" v-html="panelAnalysisHtml"></div>
+            </div>
+            
+            <div id="discussion-chat-area" v-show="panelMode === 'discussion'">
+                <div class="conversation-warnings" v-if="conversationWarnings.length > 0">
+                    <div class="warning-item" v-for="warning in conversationWarnings">
+                        ⚠️ [[ warning ]]
+                    </div>
+                </div>
+                
+                <div class="conversation-container">
+                    <div class="message-bubble" v-for="message in conversationHistory" 
+                         :class="message.role === 'user' ? 'user-message' : 'assistant-message'">
+                        <div class="message-role">[[ message.role === 'user' ? '您' : 'AI助手' ]]</div>
+                        <div class="message-content markdown-content" v-html="formatMessage(message.content)"></div>
+                    </div>
+                    
+                    <div class="message-bubble assistant-message loading" v-if="discussionLoading">
+                        <div class="message-role">AI助手</div>
+                        <div class="message-content">思考中...</div>
+                    </div>
+                </div>
+                
+                <div class="discussion-input-area">
+                    <textarea id="discussion-textarea" ref="discussionTextarea" 
+                              v-model="discussionInput" 
+                              placeholder="输入您的问题或评论..." 
+                              @keydown.enter.exact.prevent="sendDiscussionMessage"
+                              rows="3"></textarea>
+                    <div class="discussion-input-actions">
+                        <button class="btn btn-secondary" @click="clearDiscussionInput" :disabled="discussionInput.length === 0">
+                            清空
+                        </button>
+                        <button class="btn btn-primary" @click="sendDiscussionMessage" 
+                                :disabled="discussionInput.length === 0 || discussionLoading">
+                            发送
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="conversation-stats" v-if="conversationHistory.length > 0">
+                    对话长度: [[ conversationHistory.length ]] 条消息
+                    <button class="btn btn-secondary btn-small" @click="summarizeDiscussion" 
+                            :disabled="discussionLoading">
+                        总结对话
+                    </button>
+                </div>
+            </div>
+            
+            <div id="comment-input-area" v-show="panelMode === 'comment'">
+                <label class="comment-label">你的笔记:</label>
+                <textarea id="comment-textarea" ref="commentTextarea" v-model="commentText" placeholder="在这里写下你的想法、笔记或评论..."></textarea>
+            </div>
+            
+            <div class="saved-indicator" v-show="showSaved">
+                ✓ 已保存到数据库
+            </div>
+        </div>
+        
+        <div class="panel-actions" v-show="showPanelActions">
+            <button class="btn btn-primary" :disabled="saveBtnDisabled" @click="saveAnalysis" v-show="showSaveBtn">
+                [[ saveBtnText ]]
+            </button>
+            <button class="btn btn-secondary" @click="deleteCurrentHighlight" v-show="showDeleteBtn" style="background: #f44336; color: white;">
+                删除高亮
+            </button>
+            <button class="btn btn-secondary" @click="closePanel">
+                关闭
+            </button>
+        </div>
+        
+        <div class="panel-actions" v-show="showCommentActions">
+            <button class="btn btn-primary" @click="saveComment" v-show="showSaveCommentBtn">
+                保存笔记
+            </button>
+            <button class="btn btn-primary" @click="updateComment" v-show="showUpdateCommentBtn">
+                更新笔记
+            </button>
+            <button class="btn btn-secondary" @click="deleteCurrentHighlight" v-show="showDeleteCommentBtn" style="background: #f44336; color: white;">
+                删除高亮
+            </button>
+            <button class="btn btn-secondary" @click="closePanel">
+                取消
+            </button>
+        </div>
+        
+        <div class="panel-actions" v-show="showDiscussionActions">
+            <button class="btn btn-primary" :disabled="saveBtnDisabled" @click="saveDiscussionSummary" v-show="showSaveDiscussionBtn">
+                保存总结
+            </button>
+            <button class="btn btn-secondary" @click="closePanel">
+                关闭
+            </button>
+        </div>
+    </div>
 
-        function findAndGo(filename) {
-            // The TOC usually has specific filenames e.g. "text/part001.html"
-            // Sometimes it has anchors "text/part001.html#header"
-            // We strip the anchor to find the page index
-            const cleanFile = filename.split('#')[0];
-            const anchor = filename.split('#')[1];
+    <!-- Context Menu -->
+    <div id="context-menu">
+        <div class="context-menu-item" @click="handleContextAction('fact_check')">
+            解释说明
+        </div>
+        <div class="context-menu-item" @click="handleContextAction('discussion')">
+            深入讨论
+        </div>
+        <div class="context-menu-item" @click="handleContextAction('comment')">
+            添加笔记
+        </div>
+        <div class="context-menu-separator"></div>
+        <div class="context-menu-item" @click="handleContextAction('copy_search')">
+            复制文本用于外部搜索
+        </div>
+    </div>
 
-            const idx = spineMap[cleanFile];
+    <!-- Toggle Panel Button (when panel is hidden) -->
+    <button class="toggle-panel-btn" id="toggle-panel-btn" @click="togglePanel" v-show="!panelOpen" title="Open AI Panel">
+        AI
+    </button>
 
-            if (idx !== undefined) {
-                let url = "/read/{{ book_id }}/" + idx;
-                // If there was an anchor, we could try to scroll to it,
-                // but simple page loads often lose anchor position without extra JS.
-                // Let's just go to the page.
-                window.location.href = url;
-            } else {
-                console.log("Could not find index for", filename);
-            }
-        }
-    </script>
+    <!-- Toast Notification -->
+    <div class="toast" :class="[toastType, { visible: toastVisible }]">
+        [[ toastMessage ]]
+    </div>
+
+    <!-- Confirm Dialog -->
+    <div class="confirm-overlay" v-show="confirmVisible" style="display: none;" @click.self="onConfirmCancel">
+        <div class="confirm-box">
+            <p>[[ confirmMessage ]]</p>
+            <div class="confirm-actions">
+                <button class="btn btn-secondary" @click="onConfirmCancel">取消</button>
+                <button class="btn btn-primary" v-show="confirmNoText" @click="onConfirmNo" style="background: #f44336; color: white;">[[ confirmNoText ]]</button>
+                <button class="btn btn-primary" @click="onConfirmYes" :style="confirmYesDanger ? 'background: #f44336; color: white;' : ''">[[ confirmYesText ]]</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal for internal links -->
+    <div class="modal-overlay" id="link-modal" @click="closeModal($event)">
+        <div class="modal-content" @click.stop>
+            <div class="modal-header">
+                <span class="modal-close" @click="closeModal()">&times;</span>
+                <h3 class="modal-title" id="modal-title">Reference</h3>
+            </div>
+            <div class="modal-body" id="modal-body">
+                Loading...
+            </div>
+        </div>
+    </div>
+
+    <!-- Markdown parser -->
+</div>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <script src="/static/js/panel.js?v={{ asset_version }}"></script>
+    <script src="/static/js/reader.js?v={{ asset_version }}"></script>
 </body>
 </html>
